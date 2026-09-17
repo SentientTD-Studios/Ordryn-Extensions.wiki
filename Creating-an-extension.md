@@ -8,6 +8,8 @@ Host API 1 extensions are data, not programs. You write a folder and a manifest;
 my-extension/
   manifest.json    # required
   README.md        # recommended (install notes for operators)
+  icon.svg         # optional
+  panel.html       # optional sandboxed UI (set manifest `ui`)
 ```
 
 Rules:
@@ -23,13 +25,13 @@ Override the scan path with `EXTENSIONS_DIR` (legacy alias: `MODS_DIR`).
 
 1. Choose an `id`: lowercase letters, digits, and hyphens; must start with a letter; 2–33 characters (`^[a-z][a-z0-9-]{1,32}$`). Examples: `severity`, `fields-demo`.
 2. Create a directory named exactly that `id`.
-3. Add `manifest.json` with the required identity fields, plus either `fields` (custom task fields), `hooks` + `delivery` (outbound notifications), or both. See [Manifest](Manifest).
+3. Add `manifest.json` with the required identity fields, plus `fields` (custom task fields), `hooks` + `delivery` (outbound notifications), `ui` (sandboxed panel), or a combination. See [Manifest](Manifest).
 4. Copy the directory to `data/extensions/<id>` on the Ordryn server.
 5. Restart Ordryn. Check server logs for `extensions: loaded <id>` or `extensions: failed …`.
 6. **Site admin:** Admin → Extensions → enable the extension → Save.
 7. **Project owner:** Project settings → Extensions → enable it for that project → Save. Configure secrets, triggers, and templates there if the extension has them.
 
-Both site and project enablement are required for project-scoped behavior. Personal tasks (no project) never get custom fields. Outbound posts for personal inbox tasks are a host Integrations / “Notify me” feature on some notification examples; they are not configured on a project Extensions tab.
+Both site and project enablement are required for project-scoped behavior. Personal tasks (no project) never get custom fields. Member destinations (“Notify me”) use settings with `"scope": "member"` and are configured in Settings → Integrations, not on the project Extensions tab. Member destinations are blocked on **kanban** team boards (team webhook only).
 
 ## Minimal identity
 
@@ -43,7 +45,7 @@ Both site and project enablement are required for project-scoped behavior. Perso
 }
 ```
 
-That manifest loads, but it does nothing until you add `fields` and/or `hooks`.
+That manifest loads, but it does nothing until you add `fields`, `hooks`, and/or `ui`.
 
 ## Field extension (minimal)
 
@@ -108,12 +110,13 @@ See [Hooks](Hooks), [Delivery](Delivery), and the [webhook](https://github.com/s
 
 | Layer | Who | What |
 | --- | --- | --- |
-| Site | Admin | Admin → Extensions. Toggle **Enable**, Save. Failed extensions cannot be configured. |
+| Site | Admin | Admin → Extensions. Toggle **Enable**, Save. Failed extensions cannot be configured. Site-scoped secrets, triggers, and templates live here. |
 | Project | Project **owner** only | Project settings → Extensions. Enable, secrets, triggers, templates. Blocked until the site toggle is on. |
+| Member | Signed-in user | Settings → Integrations / **Notify me**, when the manifest has `scope: member` settings. Not used on kanban project tasks. |
 
 Editors cannot manage extensions.
 
-An extension appears on the project Extensions tab if it has any project-scoped setting **or** any custom fields. Site-only hook extensions such as [join-requests](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/join-requests) do not appear there.
+An extension appears on the project Extensions tab if it has any project-scoped setting, any member-scoped setting, any custom fields, or a `ui` panel. Site-only hook extensions such as [join-requests](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/join-requests) do not appear there.
 
 ## Environment
 
@@ -124,7 +127,7 @@ An extension appears on the project Extensions tab if it has any project-scoped 
 | `PUBLIC_URL` | Public origin used to build `{url}` in templates (for example `https://todo.example.com`). |
 | `BASE_PATH` | Used for `{url}` when it is already a URL-like value and `PUBLIC_URL` is unset. |
 
-Set `PUBLIC_URL` in Ordryn’s `.env` so `{url}` is a clickable task link (`{PUBLIC_URL}/tasks/{id}`). For `join.request`, `{url}` points at Admin → Join requests when `PUBLIC_URL` is set.
+Set `PUBLIC_URL` in Ordryn’s `.env` so `{url}` is a clickable task link (`{PUBLIC_URL}/tasks/{id}`). For `join.*` events, `{url}` points at Admin → Join requests when `PUBLIC_URL` is set.
 
 ## Author checklist
 
@@ -134,6 +137,8 @@ Set `PUBLIC_URL` in Ordryn’s `.env` so `{url}` is a clickable task link (`{PUB
 - [ ] Enums have `options`; non-enums do not
 - [ ] Hook extensions declare `hooks`, `delivery.type`, and a matching settings key for `url_from`
 - [ ] `http.webhook` sets `format` if you need `json` or `content` (otherwise you get `{"text": "…"}`)
-- [ ] Project-facing settings use `"scope": "project"`
+- [ ] Project-facing settings use `"scope": "project"`; “Notify me” settings use `"scope": "member"`
+- [ ] `ui`, if set, is a relative HTML path that exists in the folder
+- [ ] `permissions` / `actions` are only the known values (see [Callbacks and inbound](Callbacks-and-inbound))
 - [ ] Copied to `data/extensions/<id>` and Ordryn restarted
 - [ ] Enabled in Admin, then enabled (and configured) on a project

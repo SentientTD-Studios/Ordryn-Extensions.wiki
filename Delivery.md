@@ -10,11 +10,20 @@
 
 Every delivery is `POST` with `Content-Type: application/json`, a **5s timeout**, and **no redirects**. Interpolated message text is trimmed to 2000 characters; `@everyone` / `@here` are stripped.
 
+Outbound headers:
+
+| Header | When |
+| --- | --- |
+| `User-Agent: Ordryn-Webhook/1` | Always |
+| `X-Ordryn-Event-Id` | Always (event id) |
+| `X-Ordryn-Delivery-Id` | Queued deliveries |
+| `X-Ordryn-Signature: sha256=<hex>` | After `rotate_signing`; HMAC-SHA256 of the **raw JSON body** |
+
 Project owners can send a test post from Project settings → Extensions (bypasses enable/trigger filters; still needs a webhook URL). That control is `send_test`. See [Settings and controls](Settings-and-controls).
 
 ## Types
 
-Prefer the dedicated Discord / Slack / Teams / Google Chat / ntfy examples when targeting those services: they send the payload the service expects and restrict the URL host. Use `http.webhook` for everything else.
+Prefer the dedicated Discord / Slack / Teams / Google Chat / ntfy examples when targeting those services: they send the payload the service expects and restrict the URL host. Use `http.webhook` for everything else. `delivery.type: "email"` is rejected (site email is not available to extensions).
 
 | `delivery.type` | Use for | Body |
 | --- | --- | --- |
@@ -59,11 +68,36 @@ From the [webhook](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/
   "due_date": "2026-09-20",
   "sprint": "Sprint 1",
   "tags": "release",
-  "fields": {"severity.level": "high"}
+  "mentions": "",
+  "member": "",
+  "fields": {"severity.level": "high"},
+  "actor_detail": {"id": 7, "name": "ada"},
+  "task_detail": {
+    "id": 42,
+    "title": "Ship",
+    "status": "Done",
+    "priority": "High"
+  },
+  "project_detail": {"id": 3, "name": "Ordryn"},
+  "changes": [{"field": "status", "old": "In progress", "new": "Done"}]
 }
 ```
 
+Also present when applicable:
+
+| Field | When |
+| --- | --- |
+| `count` | `task.reordered`, `import.completed` |
+| `join_email` | `join.*` |
+| `config` | Generic `select` / `status` / `user` / `string` / `int` setting values |
+| `digest_events` | Digest batches (up to 10 `{name} ({event})` lines) |
+| `callback_token`, `callback_url` | Manifest declares any `permissions` |
+
 Email/due-dates relays read `text` as the email body. Use that same JSON shape.
+
+## Queue
+
+Deliveries are queued: a short coalesce window (~3s), quiet hours, and hourly/daily digest still apply. Failed rows retry up to **8** attempts, then become `dead`. Owners can retry from Admin → Extensions, the project Extensions tab, or Settings → Integrations (`POST …/deliveries/{id}/retry`).
 
 ## Provider notes
 
@@ -73,7 +107,7 @@ Email/due-dates relays read `text` as the email body. Use that same JSON shape.
 
 **Teams** (`teams.webhook`): Adaptive Card with title and Open action. Use a Teams **Workflow** (“Post to a channel when a webhook request is received”). URLs often live on `*.logic.azure.com` or `*.api.powerplatform.com` and may include a query string.
 
-**Google Chat** (`googlechat.webhook`): `text` plus `cardsV2` (header, status/actor fields, Open button). Comments on the same task reuse a `threadKey` when Chat allows it. Use Chat text formatting (`*bold*`). Do not send this payload through `http.webhook` — Chat rejects extra JSON fields.
+**Google Chat** (`googlechat.webhook`): `text` plus `cardsV2` (header, status/actor fields, Open button). Comments on the same task reuse a `threadKey` (`ordryn-task-{id}`) when Chat allows it. Use Chat text formatting (`*bold*`). Do not send this payload through `http.webhook` — Chat rejects extra JSON fields.
 
 **ntfy** (`ntfy.webhook`): HTTPS topic URL such as `https://ntfy.sh/my-topic`. Optional setting `ntfy_auth` is sent as `Authorization: Bearer …`. Private/LAN ntfy hosts are rejected.
 
@@ -94,4 +128,6 @@ All types require **HTTPS**, no credentials in the URL, and no fragment. Loopbac
 
 Outbound requests include `X-Ordryn-Signature: sha256=<hex>` when a signing secret is rotated on the Extensions panel (`rotate_signing`). The HMAC is over the **raw JSON body**.
 
-Sample relays in [email/relay](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/email/relay) and [due-dates/relay](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/due-dates/relay) verify that header against `ORDRYN_SIGNING_SECRET`. Copy the secret once after rotating it; the API does not return secret values later.
+Sample relays in [email/relay](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/email/relay), [due-dates/relay](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/due-dates/relay), and [callback-bot/relay](https://github.com/sentientTD-Studios/Ordryn-Extensions/tree/main/callback-bot/relay) verify that header against `ORDRYN_SIGNING_SECRET`. Copy the secret once after rotating it; the API does not return secret values later.
+
+Inbound HMAC uses a different string (`timestamp + "." + body`). See [Callbacks and inbound](Callbacks-and-inbound).

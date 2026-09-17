@@ -7,4 +7,6 @@
 * [Hooks](Hooks)
 * [Delivery](Delivery)
 * [Settings and controls](Settings-and-controls)
+* [Sandboxed UI](Sandboxed-UI)
+* [Callbacks and inbound](Callbacks-and-inbound)
 * [Examples](Examples)
